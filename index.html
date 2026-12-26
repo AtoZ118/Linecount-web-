@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-Translator Linecount Tracker</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #263449;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Pyidaungsu", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    header p {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button, .btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    button:hover, .btn:hover { background: #334155; }
+    button.primary {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+    }
+    button.primary:hover { background: var(--accent-hover); }
+    button.success {
+      background: var(--success);
+      color: #052e16;
+      border-color: var(--success);
+    }
+    button.danger {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+    button.danger:hover { background: rgba(239, 68, 68, 0.3); }
+
+    .grid-top {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 780px) {
+      .grid-top { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .card-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    select, input[type="text"], input[type="number"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    select:focus, input:focus { border-color: var(--accent); }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+    }
+    .stat-box .num {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .stat-box .lbl {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.15s;
+      background: rgba(15, 23, 42, 0.45);
+    }
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .dropzone p { font-size: 0.88rem; color: var(--muted); margin-top: 4px; }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 560px;
+    }
+    th, td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      font-size: 0.9rem;
+    }
+    th {
+      background: var(--panel-2);
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      position: sticky;
+      top: 0;
+    }
+    tr:hover td { background: rgba(255, 255, 255, 0.025); }
+    tr.has-count td:first-child { color: #fff; font-weight: 500; }
+
+    td input.count-input {
+      width: 105px;
+      padding: 5px 8px;
+      font-size: 0.88rem;
+      text-align: right;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #fff;
+      border: 1px solid var(--accent);
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.45);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: 0.2s ease;
+      z-index: 1000;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .hidden-input { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Multi-Translator Linecount Tracker</h1>
+        <p>Auto `.srt` / `.txt` Line Counter &amp; Per-Translator Episode List</p>
+      </div>
+      <div class="toolbar">
+        <button id="copyAllBtn" class="primary">Copy Full Summary</button>
+        <button id="copyFilledBtn" class="success">Copy Filled Only</button>
+        <button id="exportCsvBtn">Export CSV</button>
+        <button id="backupJsonBtn">Backup JSON</button>
+        <button id="restoreJsonBtn">Restore JSON</button>
+        <input type="file" id="restoreJsonInput" class="hidden-input" accept=".json" />
+      </div>
+    </header>
+
+    <div class="grid-top">
+      <div class="card">
+        <div class="card-title">Translator Profile</div>
+        <div class="row">
+          <select id="translatorSelect" style="flex:1; min-width: 160px;"></select>
+          <input type="text" id="newTranslatorInput" placeholder="Translator နာမည်အသစ်..." style="flex:1; min-width: 140px;" />
+          <button id="addTranslatorBtn" class="primary">+ Add</button>
+          <button id="deleteTranslatorBtn" class="danger" title="Delete selected translator">Delete</button>
+        </div>
+        <div class="stats">
+          <div class="stat-box">
+            <div class="num" id="statEpisodes">0</div>
+            <div class="lbl">Filled Episodes</div>
+          </div>
+          <div class="stat-box">
+            <div class="num" id="statTotalLines">0</div>
+            <div class="lbl">Total Lines</div>
+          </div>
+          <div class="stat-box">
+            <div class="num" id="statTemplateTotal">0</div>
+            <div class="lbl">Template Rows</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Auto Upload (.srt / .txt)</div>
+        <div class="dropzone" id="dropzone">
+          <strong>ဖိုင်တွေကို ဒီမှာ ဆွဲထည့်ပါ (သို့) နှိပ်ပြီး ရွေးပါ</strong>
+          <p>Folder လိုက် / `.srt` ဖိုင်အများကြီး တစ်ခါတည်း တင်ပြီး Line Count Auto ဖြည့်နိုင်ပါတယ်</p>
+        </div>
+        <input type="file" id="fileInput" class="hidden-input" multiple accept=".srt,.txt" />
+        <input type="file" id="folderInput" class="hidden-input" webkitdirectory directory multiple />
+        <div class="row" style="margin-top: 8px; justify-content: space-between;">
+          <div class="row">
+            <button id="pickFilesBtn">Choose Files</button>
+            <button id="pickFolderBtn">Choose Folder</button>
+          </div>
+          <span id="uploadStatus" style="font-size:0.8rem; color: var(--muted);"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="row">
+        <input type="text" id="searchInput" placeholder="Series / Ep ရှာရန်..." style="min-width:210px;" />
+        <label style="font-size:0.85rem; color:var(--muted); display:flex; align-items:center; gap:6px; cursor:pointer;">
+          <input type="checkbox" id="filledOnlyCheck" /> Filled Only
+        </label>
+      </div>
+      <div class="row">
+        <input type="text" id="newEpisodeInput" placeholder="အပိုင်းအသစ် ထပ်တိုးရန်..." style="min-width:200px;" />
+        <button id="addEpisodeBtn">+ Add Row</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Series / Episode</th>
+            <th style="width:150px; text-align:right;">Line Count</th>
+            <th style="width:90px; text-align:center;">Status</th>
+          </tr>
+        </thead>
+        <tbody id="episodeTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const MASTER_TEMPLATE = [
+      "Cardfight Vanguard Divinez Duluxe arc Ep 1",
+      "Cardfight Vanguard Divinez Duluxe arc Ep 2",
+      "Cardfight Vanguard Divinez Duluxe arc Ep 3",
+      "Cardfight Vanguard Divinez Duluxe arc Ep 4",
+      "Cardfight Vanguard Divinez Duluxe arc Ep 5",
+      "Cardfight Vanguard Divinez Duluxe arc Ep 6",
+      "Cardfight Vanguard Divinez Duluxe arc Ep 7",
+      "Cardfight Vanguard Divinez Duluxe arc Ep 8",
+      "Cardfight Vanguard Divinez Duluxe arc Ep 9",
+      "Cardfight Vanguard Divinez Duluxe arc Ep 10",
+      "Cardfight Vanguard Divinez Duluxe arc Ep 11",
+      "Cardfight Vanguard Divinez Duluxe arc Ep 12",
+      "Cardfight Vanguard Divinez Duluxe arc Ep 13",
+      "Mission Yozakura Family S1 Ep 1",
+      "Mission Yozakura Family S1 Ep 2",
+      "Mission Yozakura Family S1 Ep 3",
+      "Mission Yozakura Family S1 Ep 4",
+      "Mission Yozakura Family S1 Ep 5",
+      "Mission Yozakura Family S1 Ep 6",
+      "Mission Yozakura Family S1 Ep 7",
+      "Mission Yozakura Family S1 Ep 8",
+      "Mission Yozakura Family S1 Ep 9",
+      "Mission Yozakura Family S1 Ep 10",
+      "Mission Yozakura Family S1 Ep 11",
+      "Mission Yozakura Family S1 Ep 12",
+      "Mission Yozakura Family S1 Ep 13",
+      "Mission Yozakura Family S1 Ep 14",
+      "Mission Yozakura Family S1 Ep 15",
+      "Mission Yozakura Family S1 Ep 16",
+      "Mission Yozakura Family S1 Ep 17",
+      "Mission Yozakura Family S1 Ep 18",
+      "Mission Yozakura Family S1 Ep 19",
+      "Mission Yozakura Family S1 Ep 20",
+      "Mission Yozakura Family S1 Ep 21",
+      "Mission Yozakura Family S1 Ep 22",
+      "Mission Yozakura Family S1 Ep 23",
+      "Mission Yozakura Family S1 Ep 24",
+      "Mission Yozakura Family S1 Ep 25",
+      "Mission Yozakura Family S1 Ep 26",
+      "Mission Yozakura Family S1 Ep 27",
+      "Cardfight Vanguard Final Ep 1",
+      "Cardfight Vanguard Final Ep 2",
+      "Cardfight Vanguard Final Ep 3",
+      "Cardfight Vanguard Final Ep 4",
+      "Cardfight Vanguard Final Ep 5",
+      "Cardfight Vanguard Final Ep 6",
+      "Cardfight Vanguard Final Ep 7",
+      "Cardfight Vanguard Final Ep 8",
+      "Cardfight Vanguard Final Ep 9",
+      "Cardfight Vanguard Final Ep 10",
+      "Cardfight Vanguard Final Ep 11",
+      "Cardfight Vanguard Final Ep 12",
+      "Mission Yozakura Family S2 p1 ep 1",
+      "Mission Yozakura Family S2 p1 ep 2",
+      "Mission Yozakura Family S2 p1 ep 3",
+      "Mission Yozakura Family S2 p1 ep 4",
+      "Mission Yozakura Family S2 p1 ep 5",
+      "Mission Yozakura Family S2 p1 ep 6",
+      "Mission Yozakura Family S2 p1 ep 7",
+      "Mission Yozakura Family S2 p1 ep 8",
+      "Mission Yozakura Family S2 p1 ep 8 အပိုခွဲ",
+      "Mission Yozakura Family S2 p1 ep 9",
+      "Mission Yozakura Family S2 p1 ep 10",
+      "Mission Yozakura Family S2 p1 ep 11",
+      "Mission Yozakura Family S2 p1 ep 12",
+      "Mission Yozakura Family S2 p2 ep 1",
+      "Mission Yozakura Family S2 p2 ep 2",
+      "Mission Yozakura Family S2 p2 ep 3",
+      "Mission Yozakura Family S2 p2 ep 4",
+      "Mission Yozakura Family S2 p2 ep 5",
+      "Mission Yozakura Family S2 p2 ep 6",
+      "Mission Yozakura Family S2 p2 ep 7",
+      "Mission Yozakura Family S2 p2 ep 8",
+      "Mission Yozakura Family S2 p2 ep 9",
+      "Mission Yozakura Family S2 p2 ep 10",
+      "Mission Yozakura Family S2 p2 ep 11",
+      "No.8 The World's Finest Assassin ep 1",
+      "No.8 The World's Finest Assassin ep 2",
+      "No.8 The World's Finest Assassin ep 3",
+      "No.8 The World's Finest Assassin ep 4",
+      "No.8 The World's Finest Assassin ep 5",
+      "No.8 The World's Finest Assassin ep 6",
+      "No.8 The World's Finest Assassin ep 7",
+      "No.8 The World's Finest Assassin ep 8",
+      "No.8 The World's Finest Assassin ep 9",
+      "No.8 The World's Finest Assassin ep 10",
+      "No.8 The World's Finest Assassin ep 11",
+      "No.8 The World's Finest Assassin ep 12",
+      "Spice and wolf ep 1",
+      "Spice and wolf ep 2",
+      "Spice and wolf ep 3",
+      "Spice and wolf ep 4",
+      "Spice and wolf ep 5",
+      "Spice and wolf ep 6",
+      "Spice and wolf ep 7",
+      "Spice and wolf ep 8",
+      "Spice and wolf ep 9",
+      "Spice and wolf ep 10",
+      "Spice and wolf ep 11",
+      "Spice and wolf ep 12",
+      "Spice and wolf ep 13",
+      "Spice and wolf ep 14",
+      "Spice and wolf ep 15",
+      "Spice and wolf ep 16",
+      "Spice and wolf ep 17",
+      "Spice and wolf ep 18",
+      "Spice and wolf ep 19",
+      "Spice and wolf ep 20",
+      "Spice and wolf ep 21",
+      "Spice and wolf ep 22",
+      "Spice and wolf ep 23",
+      "Spice and wolf ep 24",
+      "Spice and wolf ep 25",
+      "Shangrila Frontier S1 Ep 1",
+      "Shangrila Frontier S1 Ep 2",
+      "Shangrila Frontier S1 Ep 3",
+      "Shangrila Frontier S1 Ep 4",
+      "Shangrila Frontier S1 Ep 5",
+      "Shangrila Frontier S1 Ep 6",
+      "Shangrila Frontier S1 Ep 7",
+      "Shangrila Frontier S1 Ep 8",
+      "Shangrila Frontier S1 Ep 9",
+      "Shangrila Frontier S1 Ep 10",
+      "Shangrila Frontier S1 Ep 11",
+      "Shangrila Frontier S1 Ep 12",
+      "Shangrila Frontier S1 Ep 13",
+      "Shangrila Frontier S1 Ep 14",
+      "Shangrila Frontier S1 Ep 15",
+      "Shangrila Frontier S1 Ep 16",
+      "Shangrila Frontier S1 Ep 17",
+      "Shangrila Frontier S1 Ep 18",
+      "Shangrila Frontier S1 Ep 19",
+      "Shangrila Frontier S1 Ep 20",
+      "Shangrila Frontier S1 Ep 21",
+      "Shangrila Frontier S1 Ep 22",
+      "Shangrila Frontier S1 Ep 23",
+      "Shangrila Frontier S1 Ep 24",
+      "Shangrila Frontier S1 Ep 25",
+      "Railgun S3 ep1",
+      "Railgun S3 ep2",
+      "Railgun S3 ep3",
+      "Railgun S3 ep4",
+      "Railgun S3 ep5",
+      "Railgun S3 ep6",
+      "Railgun S3 ep7",
+      "Railgun S3 ep8",
+      "Railgun S3 ep9",
+      "Railgun S3 ep10",
+      "Railgun S3 ep11",
+      "Railgun S3 ep12",
+      "Railgun S3 ep13",
+      "Railgun S3 ep14",
+      "Railgun S3 ep15",
+      "Railgun S3 ep16",
+      "Railgun S3 ep17",
+      "Railgun S3 ep18",
+      "Railgun S3 ep19",
+      "Railgun S3 ep20",
+      "Railgun S3 ep21",
+      "Railgun S3 ep22",
+      "Railgun S3 ep23",
+      "Railgun S3 ep24",
+      "Railgun S3 ep25",
+      "Shangri Frontier S2 Ep 1",
+      "Shangri Frontier S2 Ep 2",
+      "Shangri Frontier S2 Ep 3",
+      "Shangri Frontier S2 Ep 4",
+      "Shangri Frontier S2 Ep 5",
+      "Shangri Frontier S2 Ep 6",
+      "Shangri Frontier S2 Ep 7",
+      "Shangri Frontier S2 Ep 8",
+      "Shangri Frontier S2 Ep 9",
+      "Shangri Frontier S2 Ep 10",
+      "Shangri Frontier S2 Ep 11",
+      "Shangri Frontier S2 Ep 12",
+      "Shangri Frontier S2 Ep 13",
+      "Shangri Frontier S2 Ep 14",
+      "Shangri Frontier S2 Ep 15",
+      "Shangri Frontier S2 Ep 16",
+      "Shangri Frontier S2 Ep 17",
+      "Shangri Frontier S2 Ep 18",
+      "Shangri Frontier S2 Ep 19",
+      "Shangri Frontier S2 Ep 20",
+      "Shangri Frontier S2 Ep 21",
+      "Shangri Frontier S2 Ep 22",
+      "Shangri Frontier S2 Ep 23",
+      "Shangri Frontier S2 Ep 24",
+      "Shangri Frontier S2 Ep 25",
+      "Tengoku Daimakyou Ep 1",
+      "Tengoku Daimakyou Ep 2",
+      "Tengoku Daimakyou Ep 3",
+      "Tengoku Daimakyou Ep 4",
+      "Tengoku Daimakyou Ep 5",
+      "Tengoku Daimakyou Ep 6",
+      "Tengoku Daimakyou Ep 7",
+      "Tengoku Daimakyou Ep 8",
+      "Tengoku Daimakyou Ep 9",
+      "Tengoku Daimakyou Ep 10",
+      "Tengoku Daimakyou Ep 11",
+      "Tengoku Daimakyou Ep 12",
+      "Tengoku Daimakyou Ep 13",
+      "Summertime EP 1",
+      "Summertime EP 2",
+      "Summertime EP 3",
+      "Summertime EP 4",
+      "Summertime EP 5",
+      "Summertime EP 6",
+      "Summertime EP 7",
+      "Summertime EP 8",
+      "Summertime EP 9",
+      "Summertime EP 10",
+      "Summertime EP 11",
+      "Summertime EP 12",
+      "Summertime EP 13",
+      "Summertime EP 14",
+      "Summertime EP 15",
+      "Summertime EP 16",
+      "Summertime EP 17",
+      "Summertime EP 18",
+      "Summertime EP 19",
+      "Summertime EP 20",
+      "Summertime EP 21",
+      "Summertime EP 22",
+      "Summertime EP 23",
+      "Summertime EP 24",
+      "Summertime EP 25",
+      "Fruit Basket S1 Ep 1",
+      "Fruit Basket S1 Ep 2",
+      "Fruit Basket S1 Ep 3",
+      "Fruit Basket S1 Ep 4",
+      "Fruit Basket S1 Ep 5",
+      "Fruit Basket S1 Ep 6",
+      "Fruit Basket S1 Ep 7",
+      "Fruit Basket S1 Ep 8",
+      "Fruit Basket S1 Ep 9",
+      "Fruit Basket S1 Ep 10",
+      "Fruit Basket S1 Ep 11",
+      "Fruit Basket S1 Ep 12",
+      "Fruit Basket S1 Ep 13",
+      "Fruit Basket S1 Ep 14",
+      "Fruit Basket S1 Ep 15",
+      "Fruit Basket S1 Ep 16",
+      "Fruit Basket S1 Ep 17",
+      "Fruit Basket S1 Ep 18",
+      "Fruit Basket S1 Ep 19",
+      "Fruit Basket S1 Ep 20",
+      "Fruit Basket S1 Ep 21",
+      "Fruit Basket S1 Ep 22",
+      "Fruit Basket S1 Ep 23",
+      "Fruit Basket S1 Ep 24",
+      "Fruit Basket S1 Ep 25",
+      "Fruit Basket S2 Ep 1",
+      "Fruit Basket S2 Ep 2",
+      "Fruit Basket S2 Ep 3",
+      "Fruit Basket S2 Ep 4",
+      "Fruit Basket S2 Ep 5",
+      "Fruit Basket S2 Ep 6",
+      "Fruit Basket S2 Ep 7",
+      "Fruit Basket S2 Ep 8",
+      "Fruit Basket S2 Ep 9",
+      "Fruit Basket S2 Ep 10",
+      "Fruit Basket S2 Ep 11",
+      "Fruit Basket S2 Ep 12",
+      "Fruit Basket S2 Ep 13",
+      "Fruit Basket S2 Ep 14",
+      "Fruit Basket S2 Ep 15",
+      "Fruit Basket S2 Ep 16",
+      "Fruit Basket S2 Ep 17",
+      "Fruit Basket S2 Ep 18",
+      "Fruit Basket S2 Ep 19",
+      "Fruit Basket S2 Ep 20",
+      "Fruit Basket S2 Ep 21",
+      "Fruit Basket S2 Ep 22",
+      "Fruit Basket S2 Ep 23",
+      "Fruit Basket S2 Ep 24",
+      "Fruit Basket S2 Ep 25",
+      "Fruits basket S3 Ep 1",
+      "Fruits basket S3 Ep 2",
+      "Fruits basket S3 Ep 3",
+      "Fruits basket S3 Ep 4",
+      "Fruits basket S3 Ep 5",
+      "Fruits basket S3 Ep 6",
+      "Fruits basket S3 Ep 7",
+      "Fruits basket S3 Ep 8",
+      "Fruits basket S3 Ep 9",
+      "Fruits basket S3 Ep 10",
+      "Fruits basket S3 Ep 11",
+      "Fruits basket S3 Ep 12",
+      "Fruits basket S3 Ep 13",
+      "Fruits Basket Prelude (Movie)",
+      "Golden Kamuy S1 Ep 1",
+      "Golden Kamuy S1 Ep 2",
+      "Golden Kamuy S1 Ep 3",
+      "Golden Kamuy S1 Ep 4",
+      "Golden Kamuy S1 Ep 5",
+      "Golden Kamuy S1 Ep 6",
+      "Golden Kamuy S1 Ep 7",
+      "Golden Kamuy S1 Ep 8",
+      "Golden Kamuy S1 Ep 9",
+      "Golden Kamuy S1 Ep 10",
+      "Golden Kamuy S1 Ep 11",
+      "Golden Kamuy S1 Ep 12",
+      "Golden Kamuy S2 Ep 1",
+      "Golden Kamuy S2 Ep 2",
+      "Golden Kamuy S2 Ep 3",
+      "Golden Kamuy S2 Ep 4",
+      "Golden Kamuy S2 Ep 5",
+      "Golden Kamuy S2 Ep 6",
+      "Golden Kamuy S2 Ep 7",
+      "Golden Kamuy S2 Ep 8",
+      "Golden Kamuy S2 Ep 9",
+      "Golden Kamuy S2 Ep 10",
+      "Golden Kamuy S2 Ep 11",
+      "Golden Kamuy S2 Ep 12",
+      "Golden Kamuy S3 Ep 1",
+      "Golden Kamuy S3 Ep 2",
+      "Golden Kamuy S3 Ep 3",
+      "Golden Kamuy S3 Ep 4",
+      "Golden Kamuy S3 Ep 5",
+      "Golden Kamuy S3 Ep 6",
+      "Golden Kamuy S3 Ep 7",
+      "Golden Kamuy S3 Ep 8",
+      "Golden Kamuy S3 Ep 9",
+      "Golden Kamuy S3 Ep 10",
+      "Golden Kamuy S3 Ep 11",
+      "Golden Kamuy S3 Ep 12",
+      "Golden Kamuy S4 Ep 1",
+      "Golden Kamuy S4 Ep 2",
+      "Golden Kamuy S4 Ep 3",
+      "Golden Kamuy S4 Ep 4",
+      "Golden Kamuy S4 Ep 5",
+      "Golden Kamuy S4 Ep 6",
+      "Golden Kamuy S4 Ep 7",
+      "Golden Kamuy S4 Ep 8",
+      "Golden Kamuy S4 Ep 9",
+      "Golden Kamuy S4 Ep 10",
+      "Golden Kamuy S4 Ep 11",
+      "Golden Kamuy S4 Ep 12",
+      "Golden Kamuy S4 Ep 13",
+      "Golden Kamuy S5 Ep 1",
+      "Golden Kamuy S5 Ep 2",
+      "Golden Kamuy S5 Ep 3",
+      "Golden Kamuy S5 Ep 4",
+      "Golden Kamuy S5 Ep 5",
+      "Golden Kamuy S5 Ep 6",
+      "Golden Kamuy S5 Ep 7",
+      "Golden Kamuy S5 Ep 8",
+      "Golden Kamuy S5 Ep 9",
+      "Golden Kamuy S5 Ep 10",
+      "Golden Kamuy S5 Ep 11",
+      "Golden Kamuy S5 Ep 12",
+      "Golden Kamuy S5 Ep 13",
+      "Golden Kamuy S2 Ova 1",
+      "Golden Kamuy S2 Ova 2",
+      "Golden Kamuy S2 Ova 3",
+      "Golden Kamuy S4 Ova"
+    ];
+
+    const DEFAULT_MINATO = {
+      "Cardfight Vanguard Divinez Duluxe arc Ep 7": 368,
+      "Mission Yozakura Family S1 Ep 10": 348,
+      "Cardfight Vanguard Final Ep 6": 434,
+      "Mission Yozakura Family S2 p1 ep 7": 394,
+      "No.8 The World's Finest Assassin ep 1": 373,
+      "Spice and wolf ep 6": 279,
+      "Spice and wolf ep 15": 360,
+      "Shangrila Frontier S1 Ep 4": 380,
+      "Shangrila Frontier S1 Ep 24": 340,
+      "Railgun S3 ep10": 350,
+      "Shangri Frontier S2 Ep 4": 349,
+      "Shangri Frontier S2 Ep 21": 366,
+      "Tengoku Daimakyou Ep 3": 282,
+      "Summertime EP 11": 407,
+      "Fruit Basket S1 Ep 12": 374,
+      "Fruit Basket S2 Ep 3": 375,
+      "Fruit Basket S2 Ep 15": 372,
+      "Fruit Basket S2 Ep 16": 329,
+      "Golden Kamuy S1 Ep 8": 346,
+      "Golden Kamuy S1 Ep 9": 311,
+      "Golden Kamuy S2 Ep 6": 272,
+      "Golden Kamuy S3 Ep 10": 203,
+      "Golden Kamuy S3 Ep 11": 241,
+      "Golden Kamuy S5 Ep 5": 255,
+      "Golden Kamuy S5 Ep 13": 172
+    };
+
+    const STORAGE_KEY = "multi_translator_linecount_v1";
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return {
+        template: [...MASTER_TEMPLATE],
+        activeTranslator: "Hy MiNaToZ",
+        translators: {
+          "Hy MiNaToZ": { ...DEFAULT_MINATO }
+        }
+      };
+    }
+
+    let state = loadState();
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    function normalize(str) {
+      return str.toLowerCase().replace(/[^a-z0-9]/g, "");
+    }
+
+    function parseSrtLineCount(text) {
+      const blocks = text.replace(/\r\n/g, "\n").trim().split(/\n\s*\n/);
+      let count = 0;
+      for (const b of blocks) {
+        if (b.includes("-->")) count++;
+      }
+      if (count > 0) return count;
+      return text.split(/\r?\n/).filter(l => l.trim().length > 0).length;
+    }
+
+    function extractInfo(raw) {
+      // Check if filename starts with a linecount range like "362-451 "
+      const hasRangePrefix = /^\s*\d+\s*-\s*\d+\s+/.test(raw);
+
+      // Remove extension, leading linecount or range (e.g. "313 ", "362-451 "), and bracketed tags
+      let clean = raw
+        .replace(/\.(srt|txt)$/i, "")
+        .replace(/^\s*\d+\s*-\s*\d+\s+/, "")
+        .replace(/^\s*\d+\s+/, "")
+        .replace(/\[.*?\]/g, " ")
+        .replace(/\(.*?\)/g, " ")
+        .replace(/[_.-]+/g, " ")
+        .trim();
+
+      // Separate glued season/part/episode markers like AssassinsS01E05 -> Assassins S01 E05, S2P2E10 -> S2 P2 E10
+      let spaced = clean
+        .replace(/([a-zA-Z])(S\d{1,2})/g, "$1 $2")
+        .replace(/(S\d{1,2})(P\d{1,2})/gi, "$1 $2")
+        .replace(/(S\d{1,2})(E\d{1,3})/gi, "$1 $2")
+        .replace(/(P\d{1,2})(E\d{1,3})/gi, "$1 $2");
+
+      const lower = spaced.toLowerCase();
+
+      // Extract combined compact S103 -> S1 E03 (3 digits: 1st digit season, last 2 digits episode)
+      let season = null;
+      let part = null;
+      let ep = null;
+
+      const sCompact = lower.match(/\bs(\d)(\d{2})\b/);
+      if (sCompact) {
+        season = parseInt(sCompact[1], 10);
+        ep = parseInt(sCompact[2], 10);
+      }
+
+      // Extract season (S1, S02, Season 2, etc.)
+      if (season === null) {
+        const sMatch = lower.match(/(?:\bs|season\s*)(\d{1,2})\b/);
+        if (sMatch) season = parseInt(sMatch[1], 10);
+      }
+
+      // Extract part (p1, p2, part 1, etc.)
+      const pMatch = lower.match(/(?:\bp|part\s*)(\d{1,2})\b/);
+      if (pMatch) part = parseInt(pMatch[1], 10);
+
+      // Extract episode (Ep 01, EP1, E01, or trailing number)
+      if (ep === null) {
+        const eMatch = lower.match(/(?:\bep|\be|episode)\s*(\d{1,3})\b/);
+        if (eMatch) {
+          ep = parseInt(eMatch[1], 10);
+        } else {
+          // Fallback: grab last standalone number that isn't part of season/part
+          const withoutSP = lower
+            .replace(/(?:\bs|season\s*)\d+\b/g, " ")
+            .replace(/(?:\bp|part\s*)\d+\b/g, " ")
+            .replace(/\bova\s*\d*\b/g, " ")
+            .replace(/\bno\s*\d+\b/g, " ");
+          const nums = withoutSP.match(/\b(\d+)\b/g);
+          if (nums && nums.length > 0) {
+            ep = parseInt(nums[nums.length - 1], 10);
+          }
+        }
+      }
+
+      // Check OVA / Movie flags
+      const isOva = /\bova\b/.test(lower);
+      const isMovie = /\bmovie\b|\bprelude\b/.test(lower);
+
+      // Extract meaningful title words
+      const stopWords = new Set(["ep", "episode", "s", "p", "part", "season", "ova", "movie", "the", "and", "of", "no", "arc", "p1", "p2"]);
+      const words = lower
+        .replace(/\b[spe]\d+\b/g, " ")
+        .replace(/[^a-z\s]/g, " ")
+        .split(/\s+/)
+        .filter(w => w.length >= 3 && !stopWords.has(w))
+        .map(w => w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w);
+
+      return { clean, norm: normalize(clean), season, part, ep, isOva, isMovie, words, hasRangePrefix };
+    }
+
+    function wordsOverlapScore(wA, wB) {
+      let score = 0;
+      for (const a of wA) {
+        for (const b of wB) {
+          if (a === b) {
+            score += 3;
+            break;
+          } else if (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a))) {
+            score += 2;
+            break;
+          }
+        }
+      }
+      return score;
+    }
+
+    function matchEpisode(filename) {
+      const f = extractInfo(filename);
+
+      // 1) Exact normalized match
+      for (const tpl of state.template) {
+        if (normalize(tpl) === f.norm) return tpl;
+      }
+
+      // 2) Very flexible keyword match:
+      // As long as at least ONE title word matches (or partially matches),
+      // score it heavily by matching episode/season/part numbers.
+      let bestMatch = null;
+      let bestScore = 0;
+
+      for (const tpl of state.template) {
+        const t = extractInfo(tpl);
+
+        const wScore = wordsOverlapScore(f.words, t.words);
+        if (wScore <= 0) continue; // Need at least 1 similar word
+
+        let totalScore = wScore;
+
+        // Bonus / penalty for OVA & Movie alignment
+        if (f.isOva === t.isOva) totalScore += 2;
+        if (f.isMovie === t.isMovie) totalScore += 2;
+
+        // Episode number alignment
+        if (f.ep !== null && t.ep !== null && f.ep === t.ep) {
+          totalScore += 15;
+        } else if (f.ep !== null && t.ep !== null && f.ep !== t.ep) {
+          // Slight penalty if episode numbers differ, but still allows fallback if needed
+          totalScore -= 1;
+        }
+
+        // Season alignment (default to S1 when omitted)
+        const fSeason = f.season !== null ? f.season : 1;
+        const tSeason = t.season !== null ? t.season : 1;
+        if (fSeason === tSeason) totalScore += 5;
+
+        // Part alignment
+        if (f.part !== null && t.part !== null && f.part === t.part) totalScore += 3;
+
+        if (totalScore > bestScore) {
+          bestScore = totalScore;
+          bestMatch = tpl;
+        }
+      }
+
+      return bestMatch;
+    }
+
+    function renderTranslators() {
+      const sel = document.getElementById("translatorSelect");
+      sel.innerHTML = "";
+      const names = Object.keys(state.translators);
+      if (!names.includes(state.activeTranslator)) {
+        state.activeTranslator = names[0] || "Hy MiNaToZ";
+      }
+      for (const name of names) {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = name;
+        if (name === state.activeTranslator) opt.selected = true;
+        sel.appendChild(opt);
+      }
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById("episodeTableBody");
+      const query = document.getElementById("searchInput").value.trim().toLowerCase();
+      const filledOnly = document.getElementById("filledOnlyCheck").checked;
+      const data = state.translators[state.activeTranslator] || {};
+
+      let filledCount = 0;
+      let totalLines = 0;
+      for (const ep of state.template) {
+        const val = Number(data[ep]);
+        if (val > 0) {
+          filledCount++;
+          totalLines += val;
+        }
+      }
+
+      document.getElementById("statEpisodes").textContent = filledCount;
+      document.getElementById("statTotalLines").textContent = totalLines.toLocaleString();
+      document.getElementById("statTemplateTotal").textContent = state.template.length;
+
+      tbody.innerHTML = "";
+      const frag = document.createDocumentFragment();
+
+      state.template.forEach(ep => {
+        const val = data[ep] !== undefined && data[ep] !== "" ? data[ep] : "";
+        if (query && !ep.toLowerCase().includes(query)) return;
+        if (filledOnly && !(Number(val) > 0)) return;
+
+        const tr = document.createElement("tr");
+        if (Number(val) > 0) tr.classList.add("has-count");
+
+        const tdName = document.createElement("td");
+        tdName.textContent = ep;
+
+        const tdCount = document.createElement("td");
+        tdCount.style.textAlign = "right";
+        const inp = document.createElement("input");
+        inp.type = "number";
+        inp.min = "0";
+        inp.className = "count-input";
+        inp.value = val;
+        inp.placeholder = "-";
+        inp.addEventListener("change", () => {
+          const n = inp.value.trim() === "" ? "" : Number(inp.value);
+          if (n === "" || n === 0) {
+            delete state.translators[state.activeTranslator][ep];
+          } else {
+            state.translators[state.activeTranslator][ep] = n;
+          }
+          saveState();
+          renderTable();
+        });
+        tdCount.appendChild(inp);
+
+        const tdStatus = document.createElement("td");
+        tdStatus.style.textAlign = "center";
+        if (Number(val) > 0) {
+          tdStatus.innerHTML = `<span class="badge">Done</span>`;
+        } else {
+          tdStatus.innerHTML = `<span style="color:var(--muted); font-size:0.75rem;">—</span>`;
+        }
+
+        tr.appendChild(tdName);
+        tr.appendChild(tdCount);
+        tr.appendChild(tdStatus);
+        frag.appendChild(tr);
+      });
+
+      tbody.appendChild(frag);
+    }
+
+    async function handleFiles(fileList) {
+      const files = Array.from(fileList).filter(f => /\.(srt|txt)$/i.test(f.name));
+      if (!files.length) {
+        showToast("No .srt or .txt files found.");
+        return;
+      }
+      let matched = 0;
+      let added = 0;
+      const data = state.translators[state.activeTranslator];
+
+      for (const file of files) {
+        const text = await file.text();
+        const count = parseSrtLineCount(text);
+        const info = extractInfo(file.name);
+        const match = matchEpisode(file.name);
+
+        if (info.hasRangePrefix && match) {
+          // For range files like "362-451 Yozakura S2P2E10", insert directly below the matched episode row
+          const cleanName = file.name.replace(/\.(srt|txt)$/i, "");
+          if (!state.template.includes(cleanName)) {
+            const idx = state.template.indexOf(match);
+            state.template.splice(idx + 1, 0, cleanName);
+          }
+          data[cleanName] = count;
+          added++;
+        } else if (match) {
+          data[match] = count;
+          matched++;
+        } else {
+          const cleanName = file.name.replace(/\.(srt|txt)$/i, "");
+          if (!state.template.includes(cleanName)) {
+            state.template.push(cleanName);
+          }
+          data[cleanName] = count;
+          added++;
+        }
+      }
+      saveState();
+      renderTable();
+      document.getElementById("uploadStatus").textContent = `Matched: ${matched} | New: ${added}`;
+      showToast(`Updated ${matched + added} file(s) for ${state.activeTranslator}`);
+    }
+
+    function buildSummaryText(filledOnly) {
+      const data = state.translators[state.activeTranslator] || {};
+      const lines = [`Normal | ${state.activeTranslator}`];
+      for (const ep of state.template) {
+        const val = data[ep];
+        if (filledOnly && !(Number(val) > 0)) continue;
+        lines.push(`${ep} | ${val !== undefined && val !== "" ? val : ""}`);
+      }
+      return lines.join("\n");
+    }
+
+    // Event listeners
+    document.getElementById("translatorSelect").addEventListener("change", (e) => {
+      state.activeTranslator = e.target.value;
+      saveState();
+      renderTable();
+    });
+
+    document.getElementById("addTranslatorBtn").addEventListener("click", () => {
+      const name = document.getElementById("newTranslatorInput").value.trim();
+      if (!name) return;
+      if (!state.translators[name]) {
+        state.translators[name] = {};
+      }
+      state.activeTranslator = name;
+      document.getElementById("newTranslatorInput").value = "";
+      saveState();
+      renderTranslators();
+      renderTable();
+      showToast(`Switched to ${name}`);
+    });
+
+    document.getElementById("deleteTranslatorBtn").addEventListener("click", () => {
+      const names = Object.keys(state.translators);
+      if (names.length <= 1) {
+        showToast("At least one translator must remain.");
+        return;
+      }
+      const target = state.activeTranslator;
+      if (!confirm(`Delete profile "${target}"?`)) return;
+      delete state.translators[target];
+      state.activeTranslator = Object.keys(state.translators)[0];
+      saveState();
+      renderTranslators();
+      renderTable();
+      showToast(`Deleted ${target}`);
+    });
+
+    document.getElementById("addEpisodeBtn").addEventListener("click", () => {
+      const ep = document.getElementById("newEpisodeInput").value.trim();
+      if (!ep) return;
+      if (!state.template.includes(ep)) {
+        state.template.push(ep);
+        saveState();
+        renderTable();
+        showToast(`Added: ${ep}`);
+      }
+      document.getElementById("newEpisodeInput").value = "";
+    });
+
+    document.getElementById("searchInput").addEventListener("input", renderTable);
+    document.getElementById("filledOnlyCheck").addEventListener("change", renderTable);
+
+    document.getElementById("copyAllBtn").addEventListener("click", () => {
+      navigator.clipboard.writeText(buildSummaryText(false));
+      showToast("Full summary copied!");
+    });
+
+    document.getElementById("copyFilledBtn").addEventListener("click", () => {
+      navigator.clipboard.writeText(buildSummaryText(true));
+      showToast("Filled episodes copied!");
+    });
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      const data = state.translators[state.activeTranslator] || {};
+      const rows = [["Translator", "Series / Episode", "Line Count"]];
+      for (const ep of state.template) {
+        const val = data[ep] !== undefined ? data[ep] : "";
+        rows.push([state.activeTranslator, ep, val]);
+      }
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${state.activeTranslator.replace(/\s+/g, "_")}_linecount.csv`;
+      a.click();
+    });
+
+    document.getElementById("backupJsonBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "linecount_tracker_backup.json";
+      a.click();
+    });
+
+    document.getElementById("restoreJsonBtn").addEventListener("click", () => {
+      document.getElementById("restoreJsonInput").click();
+    });
+
+    document.getElementById("restoreJsonInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (parsed.template && parsed.translators) {
+          state = parsed;
+          saveState();
+          renderTranslators();
+          renderTable();
+          showToast("Backup restored!");
+        }
+      } catch (err) {
+        showToast("Invalid JSON file.");
+      }
+    });
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const folderInput = document.getElementById("folderInput");
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    document.getElementById("pickFilesBtn").addEventListener("click", () => fileInput.click());
+    document.getElementById("pickFolderBtn").addEventListener("click", () => folderInput.click());
+    fileInput.addEventListener("change", e => handleFiles(e.target.files));
+    folderInput.addEventListener("change", e => handleFiles(e.target.files));
+
+    dropzone.addEventListener("dragover", e => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", e => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      handleFiles(e.dataTransfer.files);
+    });
+
+    // Init
+    renderTranslators();
+    renderTable();
+  </script>
+</body>
+</html>
