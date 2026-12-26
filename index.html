@@ -277,6 +277,7 @@
         <button id="copyAllBtn" class="primary">Copy Full Summary</button>
         <button id="copyFilledBtn" class="success">Copy Filled Only</button>
         <button id="exportCsvBtn">Export CSV</button>
+        <button id="exportDocxBtn" class="primary">Export Word (.docx)</button>
         <button id="backupJsonBtn">Backup JSON</button>
         <button id="restoreJsonBtn">Restore JSON</button>
         <input type="file" id="restoreJsonInput" class="hidden-input" accept=".json" />
@@ -1097,6 +1098,313 @@
       showToast(`Updated ${matched + added} file(s) for ${state.activeTranslator}`);
     }
 
+    const YELLOW_START_NORMS = new Set([
+      "Cardfight Vanguard Divinez Duluxe arc Ep 1",
+      "Mission Yozakura Family S1 Ep 1",
+      "Mission Yozakura Family S1 Ep 15",
+      "Cardfight Vanguard Final Ep 1",
+      "Mission Yozakura Family S2 p1 ep 1",
+      "Mission Yozakura Family S2 p2 ep 1",
+      "No.8 The World's Finest Assassin ep 1",
+      "Spice and wolf ep 1",
+      "Spice and wolf ep 14",
+      "Shangrila Frontier S1 Ep 1",
+      "Shangrila Frontier S1 Ep 14",
+      "Railgun S3 ep1",
+      "Railgun S3 ep13",
+      "Shangri Frontier S2 Ep 1",
+      "Shangri Frontier S2 Ep 13",
+      "Shangri Frontier S2 Ep 25",
+      "Tengoku Daimakyou Ep 1",
+      "Summertime EP 1",
+      "Summertime EP 13",
+      "Fruit Basket S1 Ep 1",
+      "Fruit Basket S1 Ep 14",
+      "Fruit Basket S2 Ep 1",
+      "Fruit Basket S2 Ep 13",
+      "Fruits basket S3 Ep 1",
+      "Fruits Basket Prelude (Movie)",
+      "Golden Kamuy S1 Ep 1",
+      "Golden Kamuy S2 Ep 1",
+      "Golden Kamuy S3 Ep 1",
+      "Golden Kamuy S4 Ep 1",
+      "Golden Kamuy S5 Ep 1",
+      "Golden Kamuy S2 Ova 1",
+      "Golden Kamuy S4 Ova"
+].map(normalize));
+
+    function escapeXml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+    }
+
+    const CRC32_TABLE = (() => {
+      const table = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) {
+          c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        table[i] = c >>> 0;
+      }
+      return table;
+    })();
+
+    function crc32(bytes) {
+      let crc = 0xFFFFFFFF;
+      for (let i = 0; i < bytes.length; i++) {
+        crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+      }
+      return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function createZipBlob(files) {
+      const encoder = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+
+      for (const file of files) {
+        const nameBytes = encoder.encode(file.name);
+        const dataBytes = typeof file.content === "string" ? encoder.encode(file.content) : file.content;
+        const crc = crc32(dataBytes);
+        const size = dataBytes.length;
+
+        const lh = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(lh.buffer);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(6, 0x0800, true); // UTF-8 filename flag
+        lv.setUint16(8, 0, true);      // STORE (no compression)
+        lv.setUint16(10, 0, true);
+        lv.setUint16(12, 0x5521, true);
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, size, true);
+        lv.setUint32(22, size, true);
+        lv.setUint16(26, nameBytes.length, true);
+        lv.setUint16(28, 0, true);
+        lh.set(nameBytes, 30);
+        localParts.push(lh, dataBytes);
+
+        const ch = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(ch.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(8, 0x0800, true);
+        cv.setUint16(10, 0, true);
+        cv.setUint16(12, 0, true);
+        cv.setUint16(14, 0x5521, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, size, true);
+        cv.setUint32(24, size, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint16(30, 0, true);
+        cv.setUint16(32, 0, true);
+        cv.setUint16(34, 0, true);
+        cv.setUint16(36, 0, true);
+        cv.setUint32(38, 0, true);
+        cv.setUint32(42, offset, true);
+        ch.set(nameBytes, 46);
+        centralParts.push(ch);
+
+        offset += lh.length + dataBytes.length;
+      }
+
+      let centralSize = 0;
+      for (const p of centralParts) centralSize += p.length;
+
+      const eocd = new Uint8Array(22);
+      const ev = new DataView(eocd.buffer);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(4, 0, true);
+      ev.setUint16(6, 0, true);
+      ev.setUint16(8, files.length, true);
+      ev.setUint16(10, files.length, true);
+      ev.setUint32(12, centralSize, true);
+      ev.setUint32(16, offset, true);
+      ev.setUint16(20, 0, true);
+
+      return new Blob([...localParts, ...centralParts, eocd], {
+        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      });
+    }
+
+    function buildDocxBlob(translatorName, template, dataMap) {
+      const col1W = 7660;
+      const col2W = 1700;
+      const totalW = col1W + col2W; // 9360 dxa = 6.5 in (US Letter with 1 in margins)
+
+      const headerRowXml =
+        `<w:tr>` +
+          `<w:trPr><w:trHeight w:val="370"/></w:trPr>` +
+          `<w:tc>` +
+            `<w:tcPr>` +
+              `<w:tcW w:w="${col1W}" w:type="dxa"/>` +
+              `<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>` +
+              `<w:shd w:val="clear" w:color="auto" w:fill="70AD47"/>` +
+              `<w:vAlign w:val="bottom"/>` +
+            `</w:tcPr>` +
+            `<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>` +
+              `<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:eastAsia="Times New Roman" w:hAnsi="Calibri" w:cs="Myanmar Text"/><w:b/><w:bCs/><w:color w:val="333333"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:bidi="my-MM"/></w:rPr>` +
+                `<w:t xml:space="preserve">Normal</w:t>` +
+              `</w:r>` +
+            `</w:p>` +
+          `</w:tc>` +
+          `<w:tc>` +
+            `<w:tcPr>` +
+              `<w:tcW w:w="${col2W}" w:type="dxa"/>` +
+              `<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>` +
+              `<w:shd w:val="clear" w:color="auto" w:fill="70AD47"/>` +
+              `<w:vAlign w:val="bottom"/>` +
+            `</w:tcPr>` +
+            `<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="right"/></w:pPr>` +
+              `<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:eastAsia="Times New Roman" w:hAnsi="Calibri" w:cs="Myanmar Text"/><w:b/><w:bCs/><w:color w:val="333333"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:bidi="my-MM"/></w:rPr>` +
+                `<w:t xml:space="preserve">${escapeXml(translatorName)}</w:t>` +
+              `</w:r>` +
+            `</w:p>` +
+          `</w:tc>` +
+        `</w:tr>`;
+
+      const borderXml =
+        `<w:tcBorders>` +
+          `<w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/>` +
+          `<w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/>` +
+          `<w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/>` +
+          `<w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/>` +
+        `</w:tcBorders>`;
+
+      const rowsXml = template.map(ep => {
+        const isYellow = YELLOW_START_NORMS.has(normalize(ep));
+        const fill = isYellow ? "FFFF00" : "FFFFFF";
+        const val = dataMap[ep];
+        const countText = (val !== undefined && val !== null && val !== "") ? String(val) : "\u00A0";
+
+        return (
+          `<w:tr>` +
+            `<w:trPr><w:trHeight w:val="370"/></w:trPr>` +
+            `<w:tc>` +
+              `<w:tcPr>` +
+                `<w:tcW w:w="${col1W}" w:type="dxa"/>` +
+                borderXml +
+                `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>` +
+                `<w:vAlign w:val="bottom"/>` +
+              `</w:tcPr>` +
+              `<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>` +
+                `<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:eastAsia="Times New Roman" w:hAnsi="Calibri" w:cs="Myanmar Text"/><w:b/><w:bCs/><w:color w:val="333333"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:bidi="my-MM"/></w:rPr>` +
+                  `<w:t xml:space="preserve">${escapeXml(ep)}</w:t>` +
+                `</w:r>` +
+              `</w:p>` +
+            `</w:tc>` +
+            `<w:tc>` +
+              `<w:tcPr>` +
+                `<w:tcW w:w="${col2W}" w:type="dxa"/>` +
+                borderXml +
+                `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>` +
+                `<w:vAlign w:val="bottom"/>` +
+              `</w:tcPr>` +
+              `<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="right"/></w:pPr>` +
+                `<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:eastAsia="Times New Roman" w:hAnsi="Calibri" w:cs="Myanmar Text"/><w:color w:val="333333"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:bidi="my-MM"/></w:rPr>` +
+                  `<w:t xml:space="preserve">${escapeXml(countText)}</w:t>` +
+                `</w:r>` +
+              `</w:p>` +
+            `</w:tc>` +
+          `</w:tr>`
+        );
+      }).join("");
+
+      const documentXml =
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+          `<w:body>` +
+            `<w:tbl>` +
+              `<w:tblPr>` +
+                `<w:tblW w:w="${totalW}" w:type="dxa"/>` +
+                `<w:tblLayout w:type="fixed"/>` +
+                `<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar>` +
+                `<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>` +
+              `</w:tblPr>` +
+              `<w:tblGrid><w:gridCol w:w="${col1W}"/><w:gridCol w:w="${col2W}"/></w:tblGrid>` +
+              headerRowXml +
+              rowsXml +
+            `</w:tbl>` +
+            `<w:p/>` +
+            `<w:sectPr>` +
+              `<w:pgSz w:w="12240" w:h="15840"/>` +
+              `<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>` +
+            `</w:sectPr>` +
+          `</w:body>` +
+        `</w:document>`;
+
+      const contentTypesXml =
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+          `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+          `<Default Extension="xml" ContentType="application/xml"/>` +
+          `<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>` +
+          `<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>` +
+          `<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>` +
+          `<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>` +
+        `</Types>`;
+
+      const relsXml =
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+          `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>` +
+          `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>` +
+          `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>` +
+        `</Relationships>`;
+
+      const docRelsXml =
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+          `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+        `</Relationships>`;
+
+      const stylesXml =
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+          `<w:docDefaults>` +
+            `<w:rPrDefault><w:rPr>` +
+              `<w:rFonts w:ascii="Calibri" w:eastAsia="Times New Roman" w:hAnsi="Calibri" w:cs="Myanmar Text"/>` +
+              `<w:sz w:val="22"/><w:szCs w:val="22"/>` +
+            `</w:rPr></w:rPrDefault>` +
+            `<w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault>` +
+          `</w:docDefaults>` +
+          `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>` +
+        `</w:styles>`;
+
+      const nowIso = new Date().toISOString();
+      const coreXml =
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">` +
+          `<dc:title>${escapeXml(translatorName + " Normal Linecount")}</dc:title>` +
+          `<dc:creator>Linecount Tracker</dc:creator>` +
+          `<dcterms:created xsi:type="dcterms:W3CDTF">${nowIso}</dcterms:created>` +
+          `<dcterms:modified xsi:type="dcterms:W3CDTF">${nowIso}</dcterms:modified>` +
+        `</cp:coreProperties>`;
+
+      const appXml =
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">` +
+          `<Application>Multi-Translator Linecount Tracker</Application>` +
+        `</Properties>`;
+
+      return createZipBlob([
+        { name: "[Content_Types].xml", content: contentTypesXml },
+        { name: "_rels/.rels", content: relsXml },
+        { name: "word/_rels/document.xml.rels", content: docRelsXml },
+        { name: "word/styles.xml", content: stylesXml },
+        { name: "word/document.xml", content: documentXml },
+        { name: "docProps/core.xml", content: coreXml },
+        { name: "docProps/app.xml", content: appXml }
+      ]);
+    }
+
     function buildSummaryText(filledOnly) {
       const data = state.translators[state.activeTranslator] || {};
       const lines = [`Normal | ${state.activeTranslator}`];
@@ -1202,6 +1510,18 @@
       a.href = URL.createObjectURL(blob);
       a.download = `${state.activeTranslator.replace(/\s+/g, "_")}_linecount.csv`;
       a.click();
+    });
+
+    document.getElementById("exportDocxBtn").addEventListener("click", () => {
+      const data = state.translators[state.activeTranslator] || {};
+      const blob = buildDocxBlob(state.activeTranslator, state.template, data);
+      const safeName = state.activeTranslator.replace(/[\\/:*?"<>|]/g, "_").trim() || "Translator";
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${safeName} Normal- editor.docx`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      showToast("Word (.docx) exported!");
     });
 
     document.getElementById("backupJsonBtn").addEventListener("click", () => {
