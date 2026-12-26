@@ -252,6 +252,18 @@
     }
 
     .hidden-input { display: none; }
+    .row-del-btn {
+      margin-left: 8px;
+      padding: 1px 7px;
+      font-size: 0.72rem;
+      line-height: 1.4;
+      border-radius: 6px;
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      vertical-align: middle;
+    }
+    .row-del-btn:hover { background: rgba(239, 68, 68, 0.35); }
   </style>
 </head>
 <body>
@@ -324,6 +336,7 @@
       <div class="row">
         <input type="text" id="newEpisodeInput" placeholder="အပိုင်းအသစ် ထပ်တိုးရန်..." style="min-width:200px;" />
         <button id="addEpisodeBtn">+ Add Row</button>
+        <button id="cleanExtraBtn" class="danger" title="Remove extra rows not in Master Template">Clean Extra Rows</button>
       </div>
     </div>
 
@@ -869,11 +882,17 @@
       return score;
     }
 
+    const MASTER_SET = new Set(MASTER_TEMPLATE);
+    const LEADING_COUNT_RE = /^\s*\d+(?:\s*-\s*\d+)?\s+/;
+
     function matchEpisode(filename) {
       const f = extractInfo(filename);
 
+      // Match against clean template rows only (ignore leftover linecount-prefixed rows)
+      const candidates = state.template.filter(tpl => MASTER_SET.has(tpl) || !LEADING_COUNT_RE.test(tpl));
+
       // 1) Exact normalized match
-      for (const tpl of state.template) {
+      for (const tpl of candidates) {
         if (normalize(tpl) === f.norm) return tpl;
       }
 
@@ -883,7 +902,7 @@
       let bestMatch = null;
       let bestScore = 0;
 
-      for (const tpl of state.template) {
+      for (const tpl of candidates) {
         const t = extractInfo(tpl);
 
         const wScore = wordsOverlapScore(f.words, t.words);
@@ -969,6 +988,23 @@
 
         const tdName = document.createElement("td");
         tdName.textContent = ep;
+        if (!MASTER_SET.has(ep)) {
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "row-del-btn";
+          delBtn.textContent = "×";
+          delBtn.title = "Delete extra row";
+          delBtn.addEventListener("click", () => {
+            state.template = state.template.filter(item => item !== ep);
+            for (const trName of Object.keys(state.translators)) {
+              delete state.translators[trName][ep];
+            }
+            saveState();
+            renderTable();
+            showToast(`Removed: ${ep}`);
+          });
+          tdName.appendChild(delBtn);
+        }
 
         const tdCount = document.createElement("td");
         tdCount.style.textAlign = "right";
@@ -1023,20 +1059,31 @@
         const info = extractInfo(file.name);
         const match = matchEpisode(file.name);
 
+        const cleanName = file.name.replace(/\.(srt|txt)$/i, "");
         if (info.hasRangePrefix && match) {
-          // For range files like "362-451 Yozakura S2P2E10", insert directly below the matched episode row
-          const cleanName = file.name.replace(/\.(srt|txt)$/i, "");
-          if (!state.template.includes(cleanName)) {
-            const idx = state.template.indexOf(match);
+          // Remove old misplaced copy (if stuck at bottom) and place directly below matched episode row
+          const existingIdx = state.template.indexOf(cleanName);
+          if (existingIdx !== -1 && !MASTER_SET.has(cleanName)) {
+            state.template.splice(existingIdx, 1);
+          }
+          const idx = state.template.indexOf(match);
+          if (idx !== -1 && !state.template.includes(cleanName)) {
             state.template.splice(idx + 1, 0, cleanName);
           }
           data[cleanName] = count;
           added++;
         } else if (match) {
           data[match] = count;
+          // Auto-clean old leftover duplicate row with the exact raw filename if it exists outside MASTER_TEMPLATE
+          if (cleanName !== match && !MASTER_SET.has(cleanName)) {
+            const dupIdx = state.template.indexOf(cleanName);
+            if (dupIdx !== -1) {
+              state.template.splice(dupIdx, 1);
+            }
+            delete data[cleanName];
+          }
           matched++;
         } else {
-          const cleanName = file.name.replace(/\.(srt|txt)$/i, "");
           if (!state.template.includes(cleanName)) {
             state.template.push(cleanName);
           }
@@ -1108,6 +1155,25 @@
         showToast(`Added: ${ep}`);
       }
       document.getElementById("newEpisodeInput").value = "";
+    });
+
+    document.getElementById("cleanExtraBtn").addEventListener("click", () => {
+      const extras = state.template.filter(ep => !MASTER_SET.has(ep));
+      if (!extras.length) {
+        showToast("Extra rows မရှိပါ။");
+        return;
+      }
+      if (!confirm(`Master Template ပြင်ပ Extra Row (${extras.length}) ကြောင်းကို ဖျက်မှာလား? (Translator profile များနှင့် Master အပိုင်း Line count များ မပျက်ပါ)`)) return;
+      const extraSet = new Set(extras);
+      state.template = state.template.filter(ep => !extraSet.has(ep));
+      for (const trName of Object.keys(state.translators)) {
+        for (const ex of extras) {
+          delete state.translators[trName][ex];
+        }
+      }
+      saveState();
+      renderTable();
+      showToast(`Removed ${extras.length} extra row(s)!`);
     });
 
     document.getElementById("searchInput").addEventListener("input", renderTable);
